@@ -396,8 +396,10 @@ class MultiScreener:
     #: is the same figure in dollars. Both are carried: the raw one is what a
     #: human reads, the _usd one is what the trader classifies on, and naming
     #: the unit is why it stopped being guessed (falcon-core#41).
+    #: earnings_date is only present for earnings-themed profiles; without it
+    #: an AI-written earnings play reports "Earnings: N/A".
     CARRIED_FIELDS = ('sector', 'industry', 'market_cap', 'market_cap_usd',
-                      'price', 'avg_volume')
+                      'price', 'avg_volume', 'earnings_date')
 
     def _attach_screened_facts(self, recommendations: List[Dict],
                                stocks: List[Dict]) -> List[Dict]:
@@ -425,6 +427,11 @@ class MultiScreener:
                     continue
                 rec[field] = value
             rec.setdefault('screened_price', stock.get('price'))
+            # The screen calls it target_price; recommendations call it
+            # analyst_target (see _create_basic_recommendations).
+            if stock.get('target_price') not in (None, '') \
+                    and rec.get('analyst_target') in (None, ''):
+                rec['analyst_target'] = stock.get('target_price')
 
         return recommendations or []
 

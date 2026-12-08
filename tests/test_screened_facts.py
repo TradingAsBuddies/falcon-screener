@@ -88,3 +88,27 @@ def test_market_cap_in_dollars_is_carried_alongside_the_raw_cell():
 
 def test_the_dollar_field_is_in_the_carried_set():
     assert "market_cap_usd" in MultiScreener.CARRIED_FIELDS
+
+
+EARNINGS_STOCK = dict(STOCK, earnings_date="12/10/2026 4:30:00 PM", target_price=41.5)
+
+
+def test_earnings_date_is_carried_onto_an_ai_recommendation():
+    """The AI path dropped it, so earnings plays printed 'Earnings: N/A'."""
+    recs = _attach([{"ticker": "NKE"}], [EARNINGS_STOCK])
+    assert recs[0]["earnings_date"] == "12/10/2026 4:30:00 PM"
+
+
+def test_target_price_is_carried_as_analyst_target():
+    recs = _attach([{"ticker": "NKE"}], [EARNINGS_STOCK])
+    assert recs[0]["analyst_target"] == 41.5
+
+
+def test_an_analyst_target_the_model_supplied_is_kept():
+    recs = _attach([{"ticker": "NKE", "analyst_target": 50}], [EARNINGS_STOCK])
+    assert recs[0]["analyst_target"] == 50
+
+
+def test_a_screen_without_earnings_columns_adds_neither():
+    recs = _attach([{"ticker": "NKE"}], [STOCK])
+    assert "earnings_date" not in recs[0] and "analyst_target" not in recs[0]
