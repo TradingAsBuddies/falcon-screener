@@ -155,3 +155,49 @@ def test_the_prompt_says_the_trader_is_long_only():
 
 def test_the_prompt_allows_fewer_than_five_picks():
     assert "up to 5 recommendations" in _prompt([STOCK])
+
+
+# --- Relative volume and price format ---------------------------------------
+
+def _line(stock, theme="seasonal"):
+    return [l for l in _prompt([stock], theme=theme).splitlines() if l.startswith("- NKE")][0]
+
+
+def test_relative_volume_is_read_from_the_finviz_field_name():
+    """The client calls it rel_volume; the prompt looked for two other names."""
+    assert "RVOL: 2.4x" in _line(dict(STOCK, rel_volume=2.4))
+
+
+def test_older_relative_volume_names_still_work():
+    assert "RVOL: 1.7x" in _line(dict(STOCK, relative_volume=1.7))
+    assert "RVOL: 3.1x" in _line(dict(STOCK, rvol=3.1))
+
+
+def test_missing_relative_volume_reads_as_unknown():
+    assert "RVOL: N/A" in _line(dict(STOCK, rel_volume=None))
+    assert "N/Ax" not in _line(STOCK)
+
+
+@pytest.mark.parametrize("raw, plain", [
+    ("$179.50 - $182.00", "179.50-182.00"),
+    ("20.40-20.85", "20.40-20.85"),
+    ("$23.00", "23.00"),
+    ("$1,195.00", "1195.00"),
+    ("17.90 to 18.30", "17.90-18.30"),
+    ("44.60 – 45.40", "44.60-45.40"),
+])
+def test_prices_are_normalised_to_one_format(raw, plain):
+    assert MultiScreener._plain_price(raw) == plain
+
+
+@pytest.mark.parametrize("value", ["market open", "above 20", "", None, 23.5])
+def test_anything_that_is_not_a_price_is_left_alone(value):
+    assert MultiScreener._plain_price(value) == value
+
+
+def test_parsed_recommendations_have_plain_prices():
+    screener = MultiScreener.__new__(MultiScreener)
+    profile = SimpleNamespace(name="P", theme="seasonal")
+    reply = '[{"ticker": "RGEN", "entry_price_range": "$179.50 - $182.00", "target_price": "$195.00", "stop_loss": "$172.50"}]'
+    rec = screener._parse_ai_response(reply, profile)[0]
+    assert (rec["entry_price_range"], rec["target_price"], rec["stop_loss"]) == ("179.50-182.00", "195.00", "172.50")
