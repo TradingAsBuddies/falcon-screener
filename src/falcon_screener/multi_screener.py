@@ -479,10 +479,15 @@ class MultiScreener:
             ticker = s.get('ticker', s.get('symbol', 'N/A'))
             price = s.get('price', 0)
             change = s.get('change_pct', s.get('change', 0))
-            rvol = s.get('relative_volume', s.get('rvol', 'N/A'))
+            # The Finviz client names it rel_volume; the older names are kept
+            # for rows from other sources. A missing value must read as
+            # unknown, not as a relative volume of zero.
+            rvol = next((s.get(k) for k in ('rel_volume', 'relative_volume', 'rvol')
+                         if s.get(k) not in (None, '')), None)
             sector = s.get('sector', 'N/A')
 
-            line = f"- {ticker}: ${price:.2f}, Change: {change}%, RVOL: {rvol}x, Sector: {sector}"
+            rvol_text = f"{rvol}x" if rvol is not None else "N/A"
+            line = f"- {ticker}: ${price:.2f}, Change: {change}%, RVOL: {rvol_text}, Sector: {sector}"
 
             # Without the report date the model reads any move in an earnings
             # screen as the reaction, including for names yet to report.
@@ -557,9 +562,10 @@ stop loss are for a long position, so the target is above the entry and the stop
 
 For each promising stock, provide:
 1. Ticker symbol
-2. Entry price range
-3. Target price
-4. Stop loss
+2. Entry price range, as two plain numbers joined by a hyphen, e.g. 20.40-20.85
+3. Target price, as a plain number, e.g. 23.00
+4. Stop loss, as a plain number, e.g. 19.30
+   (no currency symbols, spaces or words in any of the three price fields)
 5. Brief reasoning (1-2 sentences)
 6. Risk level (High/Medium/Low)
 7. Confidence score (1-10)
@@ -567,6 +573,27 @@ For each promising stock, provide:
 Return up to 5 recommendations in JSON format (fewer if fewer are worth buying):
 [{{"ticker": "...", "entry_price_range": "...", "target_price": "...", "stop_loss": "...", "reasoning": "...", "risk_level": "...", "confidence_score": N}}]
 """
+
+    #: Price fields the model writes as text. One model run returned
+    #: "20.40-20.85" and the next "$179.50 - $182.00"; they are normalised to
+    #: the first form so a reader has a single format to handle.
+    PRICE_FIELDS = ('entry_price_range', 'target_price', 'stop_loss')
+
+    @staticmethod
+    def _plain_price(value):
+        """'$179.50 - $182.00' -> '179.50-182.00'; '$1,195.00' -> '1195.00'.
+
+        Anything that is not a price or a range of two is returned unchanged
+        rather than guessed at.
+        """
+        if not isinstance(value, str):
+            return value
+        import re
+        cleaned = value.replace('$', '').replace(',', '').strip()
+        cleaned = re.sub(r'\s*(?:-|–|—|to)\s*', '-', cleaned)
+        if re.fullmatch(r'\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?', cleaned):
+            return cleaned
+        return value
 
     def _parse_ai_response(self, response: str,
                            profile: ScreenerProfile) -> List[Dict]:
@@ -584,6 +611,9 @@ Return up to 5 recommendations in JSON format (fewer if fewer are worth buying):
                 for rec in recommendations:
                     rec['profile_source'] = profile.name
                     rec['theme'] = profile.theme
+                    for price_field in self.PRICE_FIELDS:
+                        if price_field in rec:
+                            rec[price_field] = self._plain_price(rec[price_field])
 
                 return recommendations
         except (json.JSONDecodeError, Exception) as e:
