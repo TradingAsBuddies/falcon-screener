@@ -550,6 +550,11 @@ Analyze these stocks for {profile.name} ({profile.theme} theme):
 {theme_context.get(profile.theme, '')}
 {time_context.get(run_type, '')}
 
+The trader buys shares only: long equity positions, no short selling and no options.
+Recommend only stocks worth buying. If a setup is bearish, leave it out rather than
+suggesting a short, puts or any other way to trade the downside. Entry, target and
+stop loss are for a long position, so the target is above the entry and the stop below it.
+
 For each promising stock, provide:
 1. Ticker symbol
 2. Entry price range
@@ -559,7 +564,7 @@ For each promising stock, provide:
 6. Risk level (High/Medium/Low)
 7. Confidence score (1-10)
 
-Return top 5 recommendations in JSON format:
+Return up to 5 recommendations in JSON format (fewer if fewer are worth buying):
 [{{"ticker": "...", "entry_price_range": "...", "target_price": "...", "stop_loss": "...", "reasoning": "...", "risk_level": "...", "confidence_score": N}}]
 """
 
