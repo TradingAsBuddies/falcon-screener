@@ -128,14 +128,21 @@ class AIAgentManager:
         headers = {
             "Content-Type": "application/json",
             "x-api-key": agent.api_key,
-            "anthropic-version": "2023-06-01"
+            "anthropic-version": "2023-06-01",
+            # Lets the API re-run a request its safety classifiers decline on
+            # Anthropic's recommended fallback model, instead of returning the
+            # refusal ("fallbacks" below).
+            "anthropic-beta": "server-side-fallback-2026-07-01",
         }
-        
+
         messages = [{"role": "user", "content": prompt}]
-        
+
         payload = {
             "model": agent.model,
-            "max_tokens": 4000,
+            # Thinking is on by default on current models and counts against
+            # max_tokens, so leave room for it ahead of the answer.
+            "max_tokens": 16000,
+            "fallbacks": "default",
             "messages": messages
         }
         
@@ -146,13 +153,35 @@ class AIAgentManager:
             "https://api.anthropic.com/v1/messages",
             headers=headers,
             json=payload,
-            timeout=60
+            timeout=180
         )
         response.raise_for_status()
 
         result = response.json()
         self._log_api_usage('screener', agent.model, result)
-        return result["content"][0]["text"]
+        return self._claude_text(result)
+
+    @staticmethod
+    def _claude_text(result: dict) -> str:
+        """Extract the answer text from a Messages API response.
+
+        The first content block is no longer reliably the answer: current
+        models return a thinking block ahead of it. Join the text blocks, and
+        raise when there is no answer so the manager tries the next agent.
+        """
+        if result.get("stop_reason") == "refusal":
+            category = (result.get("stop_details") or {}).get("category")
+            raise RuntimeError(f"Claude declined the request (category: {category})")
+
+        text = "".join(
+            block.get("text", "")
+            for block in result.get("content", [])
+            if block.get("type") == "text"
+        )
+        if not text.strip():
+            raise RuntimeError(
+                f"Claude returned no text (stop_reason: {result.get('stop_reason')})")
+        return text
 
     def _query_openai(self, agent: AgentConfig, prompt: str,
                       system_prompt: Optional[str]) -> str:
@@ -789,7 +818,7 @@ def build_agents_from_env() -> List[AgentConfig]:
     the actual API calls fail with clear errors if a key is invalid.
     """
     candidates = [
-        ('CLAUDE_API_KEY', AgentBackend.CLAUDE, "claude-sonnet-4-20250514", 1),
+        ('CLAUDE_API_KEY', AgentBackend.CLAUDE, "claude-sonnet-5-5", 1),
         ('OPENAI_API_KEY', AgentBackend.CHATGPT, "gpt-4-turbo-preview", 2),
         ('PERPLEXITY_API_KEY', AgentBackend.PERPLEXITY, "sonar-pro", 3),
     ]
