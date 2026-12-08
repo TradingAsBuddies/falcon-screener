@@ -94,9 +94,17 @@ class MultiScreener:
         """Get AIAgentManager instance lazily"""
         if self._agent_manager is None:
             try:
-                from falcon_screener.ai_stock_screener import AIAgentManager
-                self._agent_manager = AIAgentManager()
-            except (ImportError, Exception) as e:
+                from falcon_screener.ai_stock_screener import (
+                    AIAgentManager, build_agents_from_env)
+                agents = build_agents_from_env()
+                if agents:
+                    self._agent_manager = AIAgentManager(agents)
+                else:
+                    logger.warning(
+                        "[MULTI] No AI API key configured (CLAUDE_API_KEY, "
+                        "OPENAI_API_KEY, PERPLEXITY_API_KEY); "
+                        "using score-based recommendations")
+            except Exception as e:
                 logger.warning(f"Could not initialize AIAgentManager: {e}")
                 self._agent_manager = None
 
@@ -448,7 +456,8 @@ class MultiScreener:
 
         # Parse response
         recommendations = self._parse_ai_response(response, profile)
-        agent_used = 'claude'  # Default assumption
+        last_used = getattr(agent_manager, 'last_used', None)
+        agent_used = last_used.value if last_used else None
 
         return recommendations, agent_used
 
