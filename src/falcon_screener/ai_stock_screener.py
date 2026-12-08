@@ -779,13 +779,33 @@ def validate_api_key(key: str, key_name: str, min_length: int = 20,
     return True
 
 
+def build_agents_from_env() -> List[AgentConfig]:
+    """Build the agent list from the API keys in the environment.
+
+    Returns only the backends whose key passes validate_api_key, in priority
+    order (Claude, ChatGPT, Perplexity). Empty when no usable key is set.
+
+    Note: API key formats change over time, so no strict prefix is enforced;
+    the actual API calls fail with clear errors if a key is invalid.
+    """
+    candidates = [
+        ('CLAUDE_API_KEY', AgentBackend.CLAUDE, "claude-sonnet-4-20250514", 1),
+        ('OPENAI_API_KEY', AgentBackend.CHATGPT, "gpt-4-turbo-preview", 2),
+        ('PERPLEXITY_API_KEY', AgentBackend.PERPLEXITY, "sonar-pro", 3),
+    ]
+    agents = []
+    for key_name, backend, model, priority in candidates:
+        api_key = os.getenv(key_name, '')
+        if validate_api_key(api_key, key_name, min_length=20):
+            agents.append(AgentConfig(backend=backend, api_key=api_key,
+                                      model=model, priority=priority))
+    return agents
+
+
 def main():
     """Main entry point for the AI stock screener"""
     # Get API keys from environment
     massive_api_key = os.getenv('MASSIVE_API_KEY', '')
-    claude_api_key = os.getenv('CLAUDE_API_KEY', '')
-    openai_api_key = os.getenv('OPENAI_API_KEY', '')
-    perplexity_api_key = os.getenv('PERPLEXITY_API_KEY', '')
 
     # Updated default: relaxed volume + rvol focus
     finviz_url = os.getenv('FINVIZ_SCREENER_URL',
@@ -804,33 +824,7 @@ def main():
         sys.exit(1)
 
     # Build agent list based on validated keys
-    agents = []
-
-    # Note: API key formats change over time, so we don't enforce strict prefixes
-    # The actual API calls will fail with clear errors if keys are invalid
-    if validate_api_key(claude_api_key, 'CLAUDE_API_KEY', min_length=20):
-        agents.append(AgentConfig(
-            backend=AgentBackend.CLAUDE,
-            api_key=claude_api_key,
-            model="claude-sonnet-4-20250514",
-            priority=1
-        ))
-
-    if validate_api_key(openai_api_key, 'OPENAI_API_KEY', min_length=20):
-        agents.append(AgentConfig(
-            backend=AgentBackend.CHATGPT,
-            api_key=openai_api_key,
-            model="gpt-4-turbo-preview",
-            priority=2
-        ))
-
-    if validate_api_key(perplexity_api_key, 'PERPLEXITY_API_KEY', min_length=20):
-        agents.append(AgentConfig(
-            backend=AgentBackend.PERPLEXITY,
-            api_key=perplexity_api_key,
-            model="sonar-pro",
-            priority=3
-        ))
+    agents = build_agents_from_env()
 
     if not agents:
         print("ERROR: No valid AI agent API keys configured!")
