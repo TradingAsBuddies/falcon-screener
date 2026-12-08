@@ -10,6 +10,7 @@ import os
 import sys
 import json
 import datetime
+import pytz
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 import logging
@@ -483,6 +484,13 @@ class MultiScreener:
 
             line = f"- {ticker}: ${price:.2f}, Change: {change}%, RVOL: {rvol}x, Sector: {sector}"
 
+            # Without the report date the model reads any move in an earnings
+            # screen as the reaction, including for names yet to report.
+            if s.get('earnings_date'):
+                line += f", Earnings: {s.get('earnings_date')}"
+            if s.get('target_price') not in (None, ''):
+                line += f", Analyst target: ${s.get('target_price')}"
+
             # Append trapped shorts pattern data if present
             if s.get('harami_quality') is not None:
                 hq = s.get('harami_quality', 0)
@@ -501,7 +509,14 @@ class MultiScreener:
 
         theme_context = {
             'momentum': "Focus on breakout potential, volume confirmation, and momentum continuation.",
-            'earnings': "Focus on earnings reaction potential, historical surprise patterns, and implied volatility.",
+            'earnings': (
+                "Focus on earnings reaction potential, historical surprise patterns, and implied volatility.\n"
+                "Each stock's Earnings field is its report date and time in US Eastern time "
+                "(around 8:30 AM means before the open, 4:30 PM means after the close). "
+                "Compare it with the current time above: if the report is still ahead, the company "
+                "has NOT reported yet, so treat today's move as positioning ahead of earnings, "
+                "never as a reaction to them, and say which case applies."
+            ),
             'seasonal': "Focus on sector rotation patterns, seasonal trends, and institutional flow.",
             'trapped_shorts': (
                 "These stocks show a 3rd Day Setup (Trapped Shorts) pattern:\n"
@@ -523,7 +538,11 @@ class MultiScreener:
             'evening': "End-of-day review for overnight/swing trade setups.",
         }
 
+        now_et = datetime.datetime.now(pytz.timezone("America/New_York"))
+
         return f"""
+Current time: {now_et:%A %m/%d/%Y %I:%M %p} US Eastern.
+
 Analyze these stocks for {profile.name} ({profile.theme} theme):
 
 {stock_list}
