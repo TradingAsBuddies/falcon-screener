@@ -143,3 +143,15 @@ def test_the_earnings_theme_tells_the_model_to_check_before_or_after():
 def test_a_stock_without_an_earnings_date_gets_no_earnings_field():
     line = [l for l in _prompt([STOCK], theme="momentum").splitlines() if l.startswith("- NKE")][0]
     assert "Earnings:" not in line and "Analyst target" not in line
+
+
+def test_the_prompt_says_the_trader_is_long_only():
+    """The model suggested puts on a name the trader could only have bought."""
+    for theme in ("earnings", "momentum", "seasonal"):
+        prompt = _prompt([STOCK], theme=theme)
+        assert "long equity positions" in prompt
+        assert "no short selling and no options" in prompt
+
+
+def test_the_prompt_allows_fewer_than_five_picks():
+    assert "up to 5 recommendations" in _prompt([STOCK])
