@@ -112,3 +112,34 @@ def test_an_analyst_target_the_model_supplied_is_kept():
 def test_a_screen_without_earnings_columns_adds_neither():
     recs = _attach([{"ticker": "NKE"}], [STOCK])
     assert "earnings_date" not in recs[0] and "analyst_target" not in recs[0]
+
+
+# --- What the model is told -------------------------------------------------
+
+from types import SimpleNamespace
+
+
+def _prompt(stocks, theme="earnings"):
+    screener = MultiScreener.__new__(MultiScreener)
+    profile = SimpleNamespace(name="Earnings Plays", theme=theme)
+    return screener._build_analysis_prompt(stocks, profile, "evening")
+
+
+def test_the_prompt_gives_the_model_each_earnings_date():
+    """Without it the model called a pre-earnings move an earnings reaction."""
+    prompt = _prompt([dict(EARNINGS_STOCK, change_pct=6.5)])
+    assert "Earnings: 12/10/2026 4:30:00 PM" in prompt
+    assert "Analyst target: $41.5" in prompt
+
+
+def test_the_prompt_states_the_current_eastern_time():
+    assert "US Eastern" in _prompt([EARNINGS_STOCK]).splitlines()[1]
+
+
+def test_the_earnings_theme_tells_the_model_to_check_before_or_after():
+    assert "NOT reported yet" in _prompt([EARNINGS_STOCK])
+
+
+def test_a_stock_without_an_earnings_date_gets_no_earnings_field():
+    line = [l for l in _prompt([STOCK], theme="momentum").splitlines() if l.startswith("- NKE")][0]
+    assert "Earnings:" not in line and "Analyst target" not in line
